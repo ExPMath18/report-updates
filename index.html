@@ -579,6 +579,8 @@
   /* Bug report */
   .report-link{background:none;border:1px solid var(--grey-light);color:#fff;border-radius:6px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;margin-top:12px;}
   .report-link:hover{border-color:#fff;}
+  /* Start over buttons: turn maroon while waiting for the second click */
+  [data-start-over][data-armed="1"]{background:var(--maroon);border-color:var(--maroon);color:#fff;}
   .app-version{font-size:11px;color:var(--grey-light);margin-left:10px;}
   #bugModal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:9999;align-items:center;justify-content:center;padding:16px;}
   #bugModal.open{display:flex;}
@@ -621,7 +623,7 @@
     <div class="wordmark">MATHNASIUM<span class="sub">Exponential Potential · Staff Tool</span></div>
     <h1>Email Builder</h1>
     <p>Upload Radius assessment-chart PDFs, review the results, and draft a parent email.</p>
-    <button type="button" class="report-link" id="setOpen">Settings</button> <button type="button" class="report-link" id="wsSignOutLink" style="display:none;">Sign out</button> <button type="button" class="report-link" id="bugOpen">Report a problem</button><span class="app-version" id="appVersion"></span>
+    <button type="button" class="report-link" id="startOverLink" data-start-over>Start over</button> <button type="button" class="report-link" id="setOpen">Settings</button> <button type="button" class="report-link" id="wsSignOutLink" style="display:none;">Sign out</button> <button type="button" class="report-link" id="bugOpen">Report a problem</button><span class="app-version" id="appVersion"></span>
   </div>
 </header>
 
@@ -1030,6 +1032,7 @@ Integer Subtraction/Multiplication and Division with Two Numbers"></textarea>
       <div class="btn-row" style="margin-top:0;margin-bottom:14px;">
         <button class="btn-primary" id="genBtn">Generate email</button>
         <button class="btn-ghost" id="copyBtn">Copy to clipboard</button>
+        <button class="btn-ghost" id="startOverBtn" data-start-over title="Clear everything and start the next email">Start over</button>
         <span class="copy-ok" id="copyOk" style="display:none;">Copied!</span>
       </div>
       <div class="email-header-row">
@@ -1271,6 +1274,17 @@ let filesChosen = []; // array of File objects, any mix of chart/report PDFs
 let dataset = { studentName:'', prevScore:'', prevDate:'', currScore:'', currDate:'',
                 categories: [] }; // categories: [{name, topics:[{name, prev, curr}]}]
 let catCounter = 0;
+
+/* ---------------------------------------------------------
+   START OVER
+   The Start over buttons reload the page (the only sure way to clear every
+   parsed report, table and email so nothing from one family can leak into the
+   next), then put back the mode and the sender's name so back-to-back emails
+   stay quick. The carry-over lives in sessionStorage for one reload only.
+--------------------------------------------------------- */
+const START_OVER_KEY = 'emailBuilder.startOver';
+let startOverCarry = {};
+try{ startOverCarry = JSON.parse(sessionStorage.getItem(START_OVER_KEY) || '{}') || {}; sessionStorage.removeItem(START_OVER_KEY); }catch(e){ startOverCarry = {}; }
 
 /* ---------------------------------------------------------
    SIBLING MODE — each tab is a full independent run through
@@ -4887,10 +4901,11 @@ function updateSettingsLabel(){
   if(b && c) b.textContent = 'Settings \u00b7 ' + c.label;
 }
 function applyStaffDefault(){
+  const who = startOverCarry.staff || settings.staffName;
   const f = document.getElementById('staffName');
-  if(f && !f.value && settings.staffName) f.value = settings.staffName;
+  if(f && !f.value && who) f.value = who;
   const sf = document.getElementById('sotmStaffName');
-  if(sf && !sf.value && settings.staffName) sf.value = settings.staffName;
+  if(sf && !sf.value && who) sf.value = who;
 }
 rebuildCenterInfo();
 renderCenterToggle(settings.lastCenter);
@@ -5036,8 +5051,8 @@ function wsApply(){
   wsEl('wsGate').classList.remove('open');
   wsEl('modeLabelTpl').style.display = '';
   wsEl('wsSignOutLink').style.display = '';
-  // In the Gmail side panel the page opens straight on Templates.
-  if(document.documentElement.classList.contains('panel')){ wsEl('modeLabelTpl').querySelector('input').checked = true; applyEmailModeVisibility(); }
+  // After Start over, go back to the mode you were in. Otherwise the Gmail side panel opens on Templates.
+  if(!applyStartOverMode() && document.documentElement.classList.contains('panel')){ wsEl('modeLabelTpl').querySelector('input').checked = true; applyEmailModeVisibility(); }
   if(document.querySelector('input[name="emailMode"]:checked').value === 'tpl') tplRender();
 }
 async function wsDoSignIn(){
@@ -5294,7 +5309,7 @@ function tplRenderBlanks(){
     const wrap = document.createElement('div');
     const lab = document.createElement('label'); lab.className = 'ws-lbl'; lab.textContent = k.charAt(0).toUpperCase() + k.slice(1); lab.style.marginTop = '8px';
     const inp = document.createElement('input'); inp.className = 'ws-field'; inp.dataset.k = k; inp.type = 'text'; inp.autocomplete = 'off';
-    inp.value = (t.id === tplLastId && old[k] !== undefined) ? old[k] : (k === 'sender' ? (settings.staffName || '') : (old[k] || ''));
+    inp.value = (t.id === tplLastId && old[k] !== undefined) ? old[k] : (k === 'sender' ? (startOverCarry.staff || settings.staffName || '') : (old[k] || ''));
     wrap.append(lab, inp); host.appendChild(wrap);
   });
   tplLastId = t.id;
@@ -5348,6 +5363,36 @@ document.addEventListener('keydown', e => {
 });
 // When signed in, the Settings button opens the side panel instead of the local settings window.
 wsEl('setOpen').addEventListener('click', e => { if(ws.center){ e.stopImmediatePropagation(); wsOpenPanel(); } }, true);
+/* ----- start over ----- */
+function applyStartOverMode(){
+  const m = startOverCarry.mode; if(!m) return false;
+  const r = document.querySelector('input[name="emailMode"][value="' + m + '"]');
+  const lab = r && r.closest('label');
+  if(!r || !lab || lab.offsetParent === null) return false;
+  r.checked = true; applyEmailModeVisibility(); startOverCarry.mode = null;
+  return true;
+}
+let startOverTimer = null;
+function startOverDisarm(){
+  clearTimeout(startOverTimer);
+  document.querySelectorAll('[data-start-over]').forEach(b => { if(b.dataset.armed === '1'){ b.textContent = b.dataset.label; delete b.dataset.armed; } });
+}
+function onStartOverClick(){
+  const btns = document.querySelectorAll('[data-start-over]');
+  if(btns[0].dataset.armed !== '1'){
+    btns.forEach(b => { b.dataset.label = b.textContent; b.dataset.armed = '1'; b.textContent = 'Click again to clear everything'; });
+    startOverTimer = setTimeout(startOverDisarm, 4000);
+    return;
+  }
+  const mode = document.querySelector('input[name="emailMode"]:checked').value;
+  const senderInp = document.querySelector('[data-k="sender"]');
+  const staff = (mode === 'tpl' && senderInp && senderInp.value.trim())
+    || document.getElementById('staffName').value.trim() || document.getElementById('sotmStaffName').value.trim() || '';
+  try{ sessionStorage.setItem(START_OVER_KEY, JSON.stringify({mode, staff})); }catch(e){}
+  // Go to the same address as a fresh visit: no browser-restored form fields, and back to the top.
+  location.assign(location.pathname + location.search);
+}
+document.querySelectorAll('[data-start-over]').forEach(b => b.addEventListener('click', onStartOverClick));
 wsInit();
 
 /* Apply feature flags: hide any in-progress mode's radio option entirely
@@ -6351,7 +6396,7 @@ document.getElementById('copyHeaderBtn').addEventListener('click', async ()=>{
    BUG REPORT (Report a problem button, APP_VERSION lives here)
 --------------------------------------------------------- */
 // ===== Bug report =====
-const APP_VERSION = '2026.11.25-a';
+const APP_VERSION = '2026.12.28-a';
 const BUG_REPORT_URL = 'https://script.google.com/macros/s/AKfycbx1y1pkp-b2_a2J0tIceetKmjm-h3WmoXHT6j50gdjlnAS0ir4a3mE5ve9t_h-BqW9v7Q/exec';
 const BUG_REPORT_TOKEN = 'banapples';
 (function(){
