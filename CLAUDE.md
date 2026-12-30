@@ -74,6 +74,9 @@ Each center signs in with its own password. Its settings and email templates liv
 - Keep the iframe URL in `extension/panel.html` pointed at the live Pages address.
 - `privacy.html` is the privacy page (the Web Store needs its URL). It is linked from a small footer link on the main page. If what the tool stores or sends changes, update it.
 
+## Start over
+Two "Start over" buttons (header, and beside Copy in the email step, both `data-start-over`) clear the page for the next email. The first click turns them maroon and asks "Click again to clear everything" (back to normal after 4 seconds); the second reloads the page. A reload is on purpose: it is the only sure way to drop every parsed report, table and email, so nothing from one family can end up in the next. Before reloading, the mode and the sender's name are saved in `sessionStorage` (`emailBuilder.startOver`) and put back after sign-in (`startOverCarry`, `applyStartOverMode`). Settings, sign-in and center are untouched. If you add new per-student state, nothing extra is needed, since the reload clears it.
+
 ## Settings and centers (device settings, used when offline)
 - Settings are saved in the browser (`localStorage`, key `emailBuilderSettings.v1`), per device.
 - `settings.centers` holds each center's short name, full name, and default checkboxes (scheduling, Learning Plan, homework). MEV and WL are the seeded defaults.
