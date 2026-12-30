@@ -105,3 +105,11 @@ Always check that unrelated emails did not change. Most regressions in this proj
 - Computation ordering is built to the rules above but has not been tested with a real Computation report.
 - Test on iPad: PDF upload and the formatting toolbar on the email box.
 - Optional: split `index.html` into a few files to reduce merge conflicts.
+
+## Learning Plan report (`lp-report.html`)
+A separate page, not part of the Email Builder. Staff open a Radius learning plan export (.xlsx) and get a parent-friendly version of the old "Prescriptive Learning Plan" printout, ready to print or save as PDF.
+- Reads the .xlsx in the browser with SheetJS from a CDN. Nothing is uploaded.
+- Needs the export's Description and Mastered columns. Status: Mastered if Mastered is True, Working on now if it has a Date Assigned, otherwise Coming up next.
+- The completion estimate uses the student's own pace (skills mastered per day since their first assigned skill) toward 100% of the plan. It is left out when there are fewer than 3 mastered skills or less than 3 weeks of history.
+- Center phone, address and email are in `CENTERS` at the top of the script. `?center=MEV` or `?center=WL` picks the center.
+- Changing it never touches `index.html`.
