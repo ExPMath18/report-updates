@@ -59,7 +59,8 @@
   th { background: #222; color: #fff; font-weight: 600; padding: 6px 4px; font-size: 11.5px; }
   td { border-bottom: 1px solid #E6E6E6; padding: 7px 4px; text-align: center; vertical-align: middle; }
   td.skill { text-align: center; font-weight: 600; width: 30%; }
-  td.ex { color: #333; width: 22%; white-space: nowrap; }
+  td.ex { color: #333; width: 24%; white-space: nowrap; }
+  .pairs { display: inline-grid; grid-template-columns: auto auto; column-gap: 22px; row-gap: 2px; text-align: left; }
   tr.band td { background: var(--band); font-weight: 700; font-style: italic; padding: 3px; font-size: 11.5px; }
   tr { page-break-inside: avoid; }
   tr.needs td.skill { color: var(--red); }
@@ -160,12 +161,12 @@ const TESTS = {
         { name: "Adding Over Multiples of 10", ex: ["18 + 9", "35 + 7"], match: ["adding over", "multiples of 10"] }
       ]},
       { band: "Multiplication and Division Facts", skills: [
-        { name: "Multiplication Facts with 0s, 1s, 2s and 10s", ex: ["3 x 0   8 x 1", "9 x 2   10 x 6"], match: ["multiplication", "0s"] },
-        { name: "Multiplication Facts with 5s", ex: ["5 x 5   8 x 5", "5 x 7   9 x 5"], match: ["multiplication", "5s"] },
-        { name: "Multiplication Facts with 3s and 4s", ex: ["6 x 3   4 x 4", "3 x 8   7 x 4"], match: ["multiplication", "3s"] },
-        { name: "Multiplication Facts with 6s, 7s, 8s and 9s", ex: ["7 x 6   8 x 7", "9 x 6   6 x 8"], match: ["multiplication", "6s"] },
-        { name: "Multiplication Facts 11s and 12s", ex: ["9 x 11   12 x 6", "11 x 10   8 x 12"], match: ["multiplication", "11s"] },
-        { name: "Division Facts", ex: ["21 ÷ 3   72 ÷ 9", "56 ÷ 8   60 ÷ 12"], match: ["division facts"] }
+        { name: "Multiplication Facts with 0s, 1s, 2s and 10s", ex: [["3 x 0", "8 x 1"], ["9 x 2", "10 x 6"]], match: ["multiplication", "0s"] },
+        { name: "Multiplication Facts with 5s", ex: [["5 x 5", "8 x 5"], ["5 x 7", "9 x 5"]], match: ["multiplication", "5s"] },
+        { name: "Multiplication Facts with 3s and 4s", ex: [["6 x 3", "4 x 4"], ["3 x 8", "7 x 4"]], match: ["multiplication", "3s"] },
+        { name: "Multiplication Facts with 6s, 7s, 8s and 9s", ex: [["7 x 6", "8 x 7"], ["9 x 6", "6 x 8"]], match: ["multiplication", "6s"] },
+        { name: "Multiplication Facts 11s and 12s", ex: [["9 x 11", "12 x 6"], ["11 x 10", "8 x 12"]], match: ["multiplication", "11s"] },
+        { name: "Division Facts", ex: [["21 ÷ 3", "72 ÷ 9"], ["56 ÷ 8", "60 ÷ 12"]], match: ["division facts"] }
       ]}
     ]
   }
@@ -224,6 +225,14 @@ const state = { levels: {}, fromPlan: {}, since: [] };   // keyed by skill name
 const $ = id => document.getElementById(id);
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
 
+// Examples are either lines ("1 + 7") or pairs (["3 x 0", "8 x 1"]) shown in two neat columns
+function exHtml(ex) {
+  if (ex.some(Array.isArray)) {
+    return `<span class="pairs">${ex.map(p => [].concat(p).map(x => `<span>${esc(x)}</span>`).join("")).join("")}</span>`;
+  }
+  return ex.map(esc).join("<br>");
+}
+
 function allSkills(test) { return test.groups.flatMap(g => g.skills); }
 
 function render() {
@@ -244,7 +253,7 @@ function render() {
            aria-checked="${level === l}" aria-label="${esc(s.name)}: ${l}"
            data-skill="${esc(s.name)}" data-level="${l}"></span></td>`).join("");
       return `<tr class="${level ? "" : "needs"}"><td class="skill">${esc(s.name)}</td>
-        <td class="ex">${s.ex.map(esc).join("<br>")}</td>${boxes}</tr>`;
+        <td class="ex">${exHtml(s.ex)}</td>${boxes}</tr>`;
     }).join("");
     return band + body;
   }).join("");
@@ -321,7 +330,8 @@ function showMsg(text, kind) { $("msg").textContent = text; $("msg").className =
   let saved = null;
   try { saved = localStorage.getItem("lpReportCenter"); } catch (e) {}
   sel.value = CENTERS[fromUrl] ? fromUrl : (CENTERS[saved] ? saved : "WL");
-  $("date").value = new Date().toISOString().slice(0, 10);
+  const now = new Date();
+  $("date").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
   render();
 })();
 
