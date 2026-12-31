@@ -97,8 +97,6 @@
   <div class="grid">
     <div><label for="test">Test</label>
       <select id="test"><option value="AS">Addition and Subtraction Facts</option><option value="MD">Multiplication and Division Facts</option></select></div>
-    <div><label for="kind">Results</label>
-      <select id="kind"><option>Pre-Assessment</option><option>Post-Assessment</option></select></div>
     <div><label for="student">Student</label><input type="text" id="student"></div>
     <div><label for="date">Assessment date</label><input type="date" id="date"></div>
     <div><label for="center">Center</label><select id="center"></select></div>
@@ -260,7 +258,7 @@ function render() {
     <div class="brand">MATHNASIUM</div>
     <div class="brand-sub">The Math Learning Center</div>
     <div class="title">${esc(test.title)}</div>
-    <div class="subtitle">${esc($("kind").value)} Results</div>
+    <div class="subtitle">Pre-Assessment Results</div>
     <div class="who">Student: ${esc(student || "________________")}<br>Date: ${dateVal ? fmt(dateVal) : "________"}</div>
     <div class="summary">Mastery in ${mastered} of ${skills.length} skill areas</div>
     <table>
@@ -328,7 +326,7 @@ function showMsg(text, kind) { $("msg").textContent = text; $("msg").className =
 })();
 
 $("center").addEventListener("change", () => { try { localStorage.setItem("lpReportCenter", $("center").value); } catch (e) {} render(); });
-["kind", "student", "date"].forEach(id => $(id).addEventListener("input", render));
+["student", "date"].forEach(id => $(id).addEventListener("input", render));
 $("test").addEventListener("change", () => { state.levels = {}; state.since = []; if (lastPlan) applyPlan(lastPlan); else render(); });
 $("clear").addEventListener("click", () => { state.levels = {}; state.since = []; render(); showMsg(""); });
 $("print").addEventListener("click", () => window.print());
