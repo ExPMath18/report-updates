@@ -116,3 +116,12 @@ A separate page, not part of the Email Builder. Staff open a Radius learning pla
 - The completion estimate uses the student's own pace (skills mastered per day since their first assigned skill) toward 100% of the plan. It is left out when there are fewer than 3 mastered skills or less than 3 weeks of history.
 - Center phone, address and email are in `CENTERS` at the top of the script. `?center=MEV` or `?center=WL` picks the center.
 - Changing it never touches `index.html`.
+
+## Numerical Fluency report (`nf-report.html`)
+A separate page, not part of the Email Builder. It rebuilds the checkbox-style Numerical Fluency chart (No Knowledge, Awareness, Competency, Mastery) for parents, because Radius is moving to the red report only.
+- Both NF tests are built in (`TESTS`): Addition and Subtraction (9 skills in Tiers 1 to 3) and Multiplication and Division (2 prerequisite skills plus 6 fact skills), with the same examples as the Radius chart.
+- Optional: the learning plan .xlsx export. A skill from the chosen test that is not on the plan was mastered at the assessment, so it is filled in as Mastery. Skills that are on the plan are left for staff to tap. Matching uses the Radius code when known (PK-NF01 to PK-NF09 for Add/Sub) and otherwise the words in `match`.
+- Skills on the plan that are now mastered are listed under "Mastered since this assessment" with their dates.
+- Skills with no level are shown in red on screen only; the printout does not show the red.
+- Center phone and address are in `CENTERS`; the center choice is shared with `lp-report.html`.
+- Changing it never touches `index.html`.

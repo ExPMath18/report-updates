@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Numerical Fluency Report</title>
+<!--
+  Numerical Fluency Report
+  Rebuilds the checkbox-style Numerical Fluency chart for parents.
+  Staff choose the test, optionally drop in the learning plan .xlsx export
+  (which fills in Mastery for skills that never landed on the plan), and tap
+  a level for the rest. Everything runs in the browser; nothing is uploaded.
+
+  Contents
+  1. Center info
+  2. The two NF tests (skills, examples, matching words)
+  3. Reading the learning plan export
+  4. Building the page
+  5. Page controls
+-->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root { --red: #EF3E33; --green: #2E9E4F; --gray: #6B6B6B; --line: #DDDDDD; --ink: #222; --band: #FFF4B8; }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #FAFAFA;
+         font-family: "Avenir Next", Avenir, "Nunito Sans", "Helvetica Neue", Arial, sans-serif; }
+
+  /* ---------- Controls (not printed) ---------- */
+  .controls { max-width: 8.5in; margin: 24px auto 0; padding: 20px 24px; background: #fff;
+              border: 1px solid var(--line); border-radius: 12px; }
+  .controls h1 { margin: 0 0 4px; font-size: 20px; }
+  .controls p { margin: 0 0 14px; color: var(--gray); font-size: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  input[type=text], input[type=date], select { width: 100%; font: inherit; font-size: 14px; padding: 7px 9px;
+                                                border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+  .drop { border: 2px dashed var(--line); border-radius: 10px; padding: 14px; text-align: center;
+          color: var(--gray); font-size: 14px; margin: 14px 0 0; }
+  .drop.over { border-color: var(--red); color: var(--red); }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 14px; }
+  button.main { font: inherit; font-size: 14px; font-weight: 600; padding: 8px 16px; border-radius: 8px;
+                border: 1px solid var(--red); background: var(--red); color: #fff; cursor: pointer; }
+  button.plain { font: inherit; font-size: 13px; padding: 6px 12px; border-radius: 8px;
+                 border: 1px solid var(--line); background: #fff; color: var(--gray); cursor: pointer; }
+  .msg { font-size: 14px; margin-top: 10px; }
+  .msg.error { color: var(--red); }
+  .msg.warn { color: #9A6700; }
+
+  /* ---------- Report ---------- */
+  .page { max-width: 8.5in; margin: 24px auto 48px; padding: 0.5in 0.55in; background: #fff; border: 1px solid var(--line); }
+  .brand { color: var(--red); font-weight: 800; letter-spacing: 3px; font-size: 22px; text-align: center; }
+  .brand-sub { color: var(--gray); font-size: 12px; text-align: center; margin-top: 2px; }
+  .title { text-align: center; font-size: 19px; margin: 22px 0 4px; }
+  .subtitle { text-align: center; font-style: italic; font-size: 16px; color: #444; }
+  .who { text-align: center; font-size: 14px; color: #444; margin: 14px 0 18px; line-height: 1.6; }
+  .summary { text-align: center; font-size: 15px; font-weight: 600; margin-bottom: 14px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { background: #222; color: #fff; font-weight: 600; padding: 6px 4px; font-size: 11.5px; }
+  td { border-bottom: 1px solid #E6E6E6; padding: 7px 4px; text-align: center; vertical-align: middle; }
+  td.skill { text-align: center; font-weight: 600; width: 30%; }
+  td.ex { color: #333; width: 22%; white-space: nowrap; }
+  tr.band td { background: var(--band); font-weight: 700; font-style: italic; padding: 3px; font-size: 11.5px; }
+  tr { page-break-inside: avoid; }
+  tr.needs td.skill { color: var(--red); }
+
+  .box { display: inline-block; width: 22px; height: 22px; border: 2px solid #BDBDBD; border-radius: 4px;
+         position: relative; cursor: pointer; background: #fff; vertical-align: middle; }
+  .box.on { border-color: #222; }
+  .box.on::after { content: ""; position: absolute; left: 6px; top: 1px; width: 6px; height: 12px;
+                   border: solid var(--green); border-width: 0 3px 3px 0; transform: rotate(45deg); }
+  .box:focus-visible { outline: 2px solid var(--red); outline-offset: 2px; }
+
+  .since { margin-top: 22px; font-size: 13.5px; }
+  .since h2 { font-size: 15px; margin: 0 0 6px; padding-bottom: 5px; border-bottom: 2px solid var(--red); }
+  .since ul { margin: 6px 0 0; padding-left: 18px; line-height: 1.6; }
+  .since .d { color: var(--gray); }
+
+  .footer { margin-top: 26px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 11.5px;
+            color: var(--gray); display: flex; justify-content: space-between; gap: 12px; }
+
+  @media print {
+    @page { size: letter; margin: 0.45in; }
+    body { background: #fff; }
+    .controls { display: none; }
+    .page { border: none; padding: 0; margin: 0; max-width: none; }
+    tr.needs td.skill { color: var(--ink); }
+    th, tr.band td, .box { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  }
+</style>
+</head>
+<body>
+
+<div class="controls">
+  <h1>Numerical Fluency Report</h1>
+  <p>Choose the test, add the learning plan export if you have it, then tap a level for any skill that isn't filled in.</p>
+  <div class="grid">
+    <div><label for="test">Test</label>
+      <select id="test"><option value="AS">Addition and Subtraction Facts</option><option value="MD">Multiplication and Division Facts</option></select></div>
+    <div><label for="kind">Results</label>
+      <select id="kind"><option>Pre-Assessment</option><option>Post-Assessment</option></select></div>
+    <div><label for="student">Student</label><input type="text" id="student"></div>
+    <div><label for="date">Assessment date</label><input type="date" id="date"></div>
+    <div><label for="center">Center</label><select id="center"></select></div>
+  </div>
+  <div class="drop" id="drop">Optional: drop the learning plan export (.xlsx) here, or <input type="file" id="file" accept=".xlsx,.xls"></div>
+  <div class="row">
+    <button class="main" id="print">Print / Save as PDF</button>
+    <button class="plain" id="clear">Clear all levels</button>
+  </div>
+  <div class="msg" id="msg"></div>
+</div>
+
+<div id="report"></div>
+
+<script>
+/* ============================================================
+   1. Center info
+   ============================================================ */
+const CENTERS = {
+  WL:  { name: "Mathnasium of West Linn", phone: "(503) 305-8738",
+         address: "21900 Willamette Dr Ste #208, West Linn, Oregon 97068" },
+  MEV: { name: "Mathnasium of East Vancouver", phone: "(360) 449-2878",
+         address: "16020 SE Mill Plain Blvd Suite 117, Vancouver, WA 98684" }
+};
+
+/* ============================================================
+   2. The two NF tests
+   `match` lists words that must all appear in a learning plan skill
+   name (lowercase) for it to count as that skill. `code` is the
+   Radius skill code when known.
+   ============================================================ */
+const LEVELS = ["No Knowledge", "Awareness", "Competency", "Mastery"];
+const TESTS = {
+  AS: {
+    title: "Mathnasium Checkup Numerical Fluency - Addition and Subtraction Facts",
+    planWords: ["addition and subtraction"],
+    groups: [
+      { band: "Tier 1", skills: [
+        { name: "Adding On to the Larger Number", ex: ["1 + 7", "2 + 5"], code: "PK-NF01", match: ["adding on", "larger"] },
+        { name: "10 Plus a Single-Digit Number - Addition and Missing Addend Forms", ex: ["10 + 7", "10 + ? = 19"], code: "PK-NF02", match: ["10 plus"] },
+        { name: "Decomposing Single-Digit Numbers - Find the Missing Part", ex: ["5 is made up of 2 and ?", "8 is made up of 5 and ?"], code: "PK-NF03", match: ["decomposing"] }
+      ]},
+      { band: "Tier 2", skills: [
+        { name: "Addition Facts: Sums Up to 10", ex: ["5 + 4", "3 + 7"], code: "PK-NF04", match: ["addition facts", "up to 10"] },
+        { name: "Complements of 10", ex: ["3 + ? = 10", "6 + ? = 10"], code: "PK-NF05", match: ["complements of 10"] },
+        { name: "Doubles Facts", ex: ["4 + 4", "9 + 9"], code: "PK-NF06", match: ["doubles facts"] },
+        { name: "Subtraction Facts: Minuends Up to 10", ex: ["9 - 7", "8 - 2"], code: "PK-NF07", match: ["subtraction facts", "up to 10"] }
+      ]},
+      { band: "Tier 3", skills: [
+        { name: "Addition Facts: Sums Over 10", ex: ["7 + 8", "8 + 5"], code: "PK-NF08", match: ["addition facts", "over 10"] },
+        { name: "Subtraction Facts/Missing Addends: Minuends Over 10", ex: ["15 - 6", "5 + ? = 12"], code: "PK-NF09", match: ["subtraction facts", "over 10"] }
+      ]}
+    ]
+  },
+  MD: {
+    title: "Mathnasium Checkup Numerical Fluency - Multiplication and Division Facts",
+    planWords: ["multiplication and division"],
+    groups: [
+      { band: "Prerequisite Skills", skills: [
+        { name: "Doubling 2-Digit Numbers", ex: ["18 doubled", "27 doubled"], match: ["doubling"] },
+        { name: "Adding Over Multiples of 10", ex: ["18 + 9", "35 + 7"], match: ["adding over", "multiples of 10"] }
+      ]},
+      { band: "Multiplication and Division Facts", skills: [
+        { name: "Multiplication Facts with 0s, 1s, 2s and 10s", ex: ["3 x 0   8 x 1", "9 x 2   10 x 6"], match: ["multiplication", "0s"] },
+        { name: "Multiplication Facts with 5s", ex: ["5 x 5   8 x 5", "5 x 7   9 x 5"], match: ["multiplication", "5s"] },
+        { name: "Multiplication Facts with 3s and 4s", ex: ["6 x 3   4 x 4", "3 x 8   7 x 4"], match: ["multiplication", "3s"] },
+        { name: "Multiplication Facts with 6s, 7s, 8s and 9s", ex: ["7 x 6   8 x 7", "9 x 6   6 x 8"], match: ["multiplication", "6s"] },
+        { name: "Multiplication Facts 11s and 12s", ex: ["9 x 11   12 x 6", "11 x 10   8 x 12"], match: ["multiplication", "11s"] },
+        { name: "Division Facts", ex: ["21 ÷ 3   72 ÷ 9", "56 ÷ 8   60 ÷ 12"], match: ["division facts"] }
+      ]}
+    ]
+  }
+};
+
+/* ============================================================
+   3. Reading the learning plan export
+   A skill from the NF test that is on the learning plan was not
+   mastered at the assessment. One that isn't on the plan was.
+   ============================================================ */
+function clean(s) { return String(s ?? "").replace(/\u00a0/g, " ").replace(/\s+/g, " ").trim(); }
+function toDate(v) {
+  if (v === null || v === undefined || v === "") return null;
+  if (v instanceof Date) return isNaN(v) ? null : v;
+  if (typeof v === "number") {
+    const d = new Date(Math.round((v - 25569) * 86400000));
+    return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+  }
+  const m = String(v).trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  return m ? new Date(+m[3], +m[1] - 1, +m[2]) : null;
+}
+function fmt(d) { return d ? (d.getMonth() + 1) + "/" + d.getDate() + "/" + d.getFullYear() : ""; }
+
+function skillFor(test, desc) {
+  const lower = desc.toLowerCase();
+  for (const g of test.groups) for (const s of g.skills) {
+    if (s.code && desc.startsWith(s.code)) return s;
+  }
+  for (const g of test.groups) for (const s of g.skills) {
+    if (s.match.every(w => lower.includes(w))) return s;
+  }
+  return null;
+}
+
+function readPlan(rows) {
+  const plan = { student: "", planName: "", items: [] };
+  for (const r of rows) {
+    const desc = clean(r["Description"]);
+    if (!desc) continue;
+    plan.student = plan.student || clean(r["Student"]);
+    plan.planName = plan.planName || clean(r["Learning Plan Name"]);
+    plan.items.push({
+      desc,
+      origin: clean(r["Checkup Origination"]),
+      mastered: r["Mastered"] === true || /^true$/i.test(clean(r["Mastered"])),
+      completed: toDate(r["Date Completed"])
+    });
+  }
+  return plan;
+}
+
+/* ============================================================
+   4. Building the page
+   ============================================================ */
+const state = { levels: {}, fromPlan: {}, since: [] };   // keyed by skill name
+const $ = id => document.getElementById(id);
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function allSkills(test) { return test.groups.flatMap(g => g.skills); }
+
+function render() {
+  const test = TESTS[$("test").value];
+  const center = CENTERS[$("center").value];
+  const student = $("student").value.trim();
+  const dateVal = $("date").value ? new Date($("date").value + "T00:00:00") : null;
+  const skills = allSkills(test);
+  const mastered = skills.filter(s => state.levels[s.name] === "Mastery").length;
+  const unset = skills.filter(s => !state.levels[s.name]).length;
+
+  const rows = test.groups.map(g => {
+    const band = `<tr class="band"><td colspan="6">${esc(g.band)}</td></tr>`;
+    const body = g.skills.map(s => {
+      const level = state.levels[s.name];
+      const boxes = LEVELS.map(l =>
+        `<td><span class="box${level === l ? " on" : ""}" role="checkbox" tabindex="0"
+           aria-checked="${level === l}" aria-label="${esc(s.name)}: ${l}"
+           data-skill="${esc(s.name)}" data-level="${l}"></span></td>`).join("");
+      return `<tr class="${level ? "" : "needs"}"><td class="skill">${esc(s.name)}</td>
+        <td class="ex">${s.ex.map(esc).join("<br>")}</td>${boxes}</tr>`;
+    }).join("");
+    return band + body;
+  }).join("");
+
+  const since = state.since.length
+    ? `<div class="since"><h2>Mastered since this assessment</h2><ul>${state.since.map(x =>
+        `<li>${esc(x.name)} <span class="d">(${fmt(x.completed)})</span></li>`).join("")}</ul></div>`
+    : "";
+
+  $("report").innerHTML = `<section class="page">
+    <div class="brand">MATHNASIUM</div>
+    <div class="brand-sub">The Math Learning Center</div>
+    <div class="title">${esc(test.title)}</div>
+    <div class="subtitle">${esc($("kind").value)} Results</div>
+    <div class="who">Student: ${esc(student || "________________")}<br>Date: ${dateVal ? fmt(dateVal) : "________"}</div>
+    <div class="summary">Mastery in ${mastered} of ${skills.length} skill areas</div>
+    <table>
+      <thead><tr><th>Skill Areas</th><th>Examples</th>${LEVELS.map(l => `<th>${l}</th>`).join("")}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${since}
+    <div class="footer">
+      <div>${esc(center.name)}: ${esc(center.phone)}<br>${esc(center.address)}</div>
+      <div style="text-align:right">${esc(student)}<br>Printed ${fmt(new Date())}</div>
+    </div>
+  </section>`;
+
+  if (unset) showMsg(`${unset} skill${unset === 1 ? "" : "s"} still need${unset === 1 ? "s" : ""} a level (shown in red).`, "warn");
+  else if ($("msg").dataset.kind === "warn") showMsg("");
+}
+
+function setLevel(skill, level) {
+  state.levels[skill] = state.levels[skill] === level ? undefined : level;
+  render();
+}
+
+function applyPlan(plan) {
+  const test = TESTS[$("test").value];
+  const onPlan = new Map();                       // skill name -> plan item
+  for (const it of plan.items) {
+    const s = skillFor(test, it.desc);
+    if (s) onPlan.set(s.name, it);
+  }
+  state.levels = {};
+  state.since = [];
+  if (!onPlan.size) {
+    render();
+    showMsg(`This learning plan has no ${test === TESTS.AS ? "Addition and Subtraction" : "Multiplication and Division"} fact skills, so nothing was filled in. Tap the levels by hand, or switch the test.`, "warn");
+    return;
+  }
+  for (const s of allSkills(test)) {
+    if (!onPlan.has(s.name)) state.levels[s.name] = "Mastery";   // never needed on the plan
+    else {
+      const it = onPlan.get(s.name);
+      if (it.mastered) state.since.push({ name: s.name, completed: it.completed });
+    }
+  }
+  state.since.sort((a, b) => (a.completed || 0) - (b.completed || 0));
+  render();
+  const onCount = onPlan.size;
+  showMsg(`Filled in Mastery for ${allSkills(test).length - onCount} skills that weren't on the learning plan. Tap a level for the other ${onCount}.`);
+}
+
+/* ============================================================
+   5. Page controls
+   ============================================================ */
+let lastPlan = null;
+function showMsg(text, kind) { $("msg").textContent = text; $("msg").className = "msg " + (kind || ""); $("msg").dataset.kind = kind || ""; }
+
+(function setup() {
+  const sel = $("center");
+  Object.keys(CENTERS).forEach(k => { const o = document.createElement("option"); o.value = o.textContent = k; sel.appendChild(o); });
+  const fromUrl = (new URLSearchParams(location.search).get("center") || "").toUpperCase();
+  let saved = null;
+  try { saved = localStorage.getItem("lpReportCenter"); } catch (e) {}
+  sel.value = CENTERS[fromUrl] ? fromUrl : (CENTERS[saved] ? saved : "WL");
+  $("date").value = new Date().toISOString().slice(0, 10);
+  render();
+})();
+
+$("center").addEventListener("change", () => { try { localStorage.setItem("lpReportCenter", $("center").value); } catch (e) {} render(); });
+["kind", "student", "date"].forEach(id => $(id).addEventListener("input", render));
+$("test").addEventListener("change", () => { state.levels = {}; state.since = []; if (lastPlan) applyPlan(lastPlan); else render(); });
+$("clear").addEventListener("click", () => { state.levels = {}; state.since = []; render(); showMsg(""); });
+$("print").addEventListener("click", () => window.print());
+
+$("report").addEventListener("click", e => {
+  const b = e.target.closest(".box");
+  if (b) setLevel(b.dataset.skill, b.dataset.level);
+});
+$("report").addEventListener("keydown", e => {
+  const b = e.target.closest(".box");
+  if (b && (e.key === " " || e.key === "Enter")) { e.preventDefault(); setLevel(b.dataset.skill, b.dataset.level); }
+});
+
+function readFile(file) {
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb = XLSX.read(e.target.result, { type: "array", cellDates: true });
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "", raw: true });
+      if (!rows.length || !("Description" in rows[0])) { showMsg("This doesn't look like a learning plan export.", "error"); return; }
+      lastPlan = readPlan(rows);
+      if (lastPlan.student && !$("student").value.trim()) $("student").value = lastPlan.student;
+      if (/multiplication and division/i.test(lastPlan.planName) && !/addition and subtraction/i.test(lastPlan.planName)) $("test").value = "MD";
+      if (/addition and subtraction/i.test(lastPlan.planName) && !/multiplication and division/i.test(lastPlan.planName)) $("test").value = "AS";
+      applyPlan(lastPlan);
+    } catch (err) {
+      showMsg("Couldn't read that file. Make sure it's the .xlsx export from Radius.", "error");
+    }
+  };
+  reader.readAsArrayBuffer(file);
+}
+$("file").addEventListener("change", e => { if (e.target.files[0]) readFile(e.target.files[0]); });
+const drop = $("drop");
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) readFile(f); });
+</script>
+</body>
+</html>
